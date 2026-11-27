@@ -45,7 +45,7 @@ For more info and help:
 
 | | Monterey (12) | Ventura (13) | Sonoma (14) | Sequoia (15) | Tahoe (26) |
 |---|---|---|---|---|---|
-| **Vega** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Vega** | ✅ | 🟢 | ✅ | ✅ | ✅ |
 | **Polaris** (RX 400 / 500) | ✅ | 🟢 | 🟢 | ✅ | 🟢 |
 | **older GCN** (R9 …) | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |
 | **Navi** (RX 5000 / 6000) | ✅ | ❌ | ❌ | ❌ | ✅ |
@@ -62,8 +62,8 @@ For more info and help:
   Kandor's Navi fixes only act on Tahoe, and that combination is untested.
 - **What was tested:** with this release (Kryptonite 1.3.0): RX 6900 XT on Tahoe 26.7.3 · RX Vega 56 on Tahoe
   26.7.2 and Monterey 12.7.6. With the previous build 1.2.0: Vega on Sonoma and Sequoia (1.3.0 only adds changes
-  for Tahoe and Navi, so these results still apply). With earlier builds: Vega on Ventura (1.1.1), RX 580 on
-  Monterey and Sequoia, Navi on Monterey.
+  for Tahoe and Navi, so these results still apply). With earlier builds: Vega on Ventura (1.1.1, before the
+  in-memory display fix of 1.2.0, so 🟢 there), RX 580 on Monterey and Sequoia, Navi on Monterey.
 
 ## 🚀 Setup
 
