@@ -12,6 +12,10 @@
 - Source patches 1–2 and 7–9 (ne1rom, with assistance from Claude (Anthropic)): changes to Kryptonite, GPL-3.0 like
   Kryptonite (`SPDX-License-Identifier: GPL-3.0-only`).
 
+- Source patch 10 (Lance McVickar / Mac Sound Solutions, with assistance from OpenAI Codex):
+  GPL-3.0 like Kryptonite (`SPDX-License-Identifier: GPL-3.0-only`). It checks SHA-256 fingerprints and calls
+  the Thunderbolt driver installed on the user’s Mac. It ships no Apple driver code.
+
 **No Apple or OCLP binaries are part of Kandor.** The AMD driver fix is a patch inside Kryptonite that changes
 OCLP's AMDSupport (and, for Navi, OCLP's AMDRadeonX6000Framebuffer) in memory only; the shim wrapper re-exports
 OCLP's shim installed on the user's own machine.
@@ -37,6 +41,9 @@ and on Monterey 12.7.6 by JessiesFlying.
   patch, Navi path in the shim wrapper, Navi support in kandor.sh)
 - JessiesFlying, with assistance from Claude (Anthropic): Kryptonite for Ventura & Sonoma (one build for Monterey to Tahoe), the AMDSupport fix for
   eGPU display output, the Tahoe user-client redirects and Vega Metal shim wrapper, Kandor
+
+- Lance McVickar / Mac Sound Solutions (@macsoundsolutions), with assistance from OpenAI Codex: opt-in Thunderbolt 5
+  Barlow Ridge support on MacPro6,1 (source patch 10).
 
 ## Permission from mayankk2308
 In an issue he opened at dortania/OpenCore-Legacy-Patcher (follow-up to #396, never resolved),

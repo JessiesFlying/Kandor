@@ -1,0 +1,606 @@
+--- a/Kryptonite/Kryptonite/kern_patchset.cpp
++++ b/Kryptonite/Kryptonite/kern_patchset.cpp
+@@ -2,12 +2,583 @@
+ 
+ #include <Headers/kern_api.hpp>
+ #include <Headers/kern_iokit.hpp>
++#include <IOKit/IOPlatformExpert.h>
++#include <IOKit/IORegistryEntry.h>
++#include <kern/thread_call.h>
++#include <kern/clock.h>
++#include <libkern/crypto/sha2.h>
++#include <libkern/c++/OSArray.h>
++#include <libkern/c++/OSBoolean.h>
++#include <libkern/c++/OSDictionary.h>
++#include <libkern/c++/OSData.h>
++#include <libkern/c++/OSNumber.h>
++#include <libkern/c++/OSString.h>
++#include <mach-o/loader.h>
+ 
+ #include "kern_patchset.hpp"
+ #include "kern_targetkexts.hpp"
+ #include "kern_patches.hpp"
+ 
++// Barlow Ridge changes: Lance McVickar / Mac Sound Solutions, 2026-12-09.
++// Developed with assistance from OpenAI Codex. SPDX-License-Identifier: GPL-3.0-only
++namespace {
++struct Fingerprint {
++    size_t length;
++    uint8_t digest[32];
++};
++
++bool matchesFingerprint(const void *address, const Fingerprint &expected) {
++    SHA256_CTX context {};
++    uint8_t digest[32];
++    SHA256_Init(&context);
++    SHA256_Update(&context, address, expected.length);
++    SHA256_Final(digest, &context);
++    return memcmp(digest, expected.digest, sizeof(digest)) == 0;
++}
++
++constexpr char factorySymbol[] = "__ZN23IOThunderboltController27createSwitchForDeviceHeaderEPjy";
++constexpr char constructorSymbol[] = "__ZN31IOThunderboltSwitchIntelJHL958014withControllerEP23IOThunderboltController";
++constexpr char rootVersionSymbol[] = "__ZN23IOThunderboltController18getRootSpecVersionEv";
++constexpr uint8_t driverUuid[] = {0x08, 0x7d, 0x7c, 0x68, 0xe5, 0xc0, 0x36, 0xbe,
++                                  0xac, 0xda, 0x16, 0x49, 0x15, 0xc6, 0x04, 0xa4};
++constexpr uint8_t kernelUuid[] = {
++    0x28, 0x26, 0x7f, 0xd5, 0x3e, 0x1e, 0x36, 0x86, 0x8a, 0x1c, 0xe7, 0x3e,
++    0x24, 0x66, 0xfc, 0xfb
++};
++constexpr uint8_t bootCollectionUuid[] = {
++    0x9d, 0x65, 0x04, 0xbb, 0x2e, 0x12, 0x7a, 0x7a, 0xd3, 0x0d, 0x41, 0xa3,
++    0xa0, 0x93, 0xca, 0x30
++};
++constexpr Fingerprint factoryDecisionBytes = {48, {
++        0x05, 0x0a, 0xfe, 0xf0, 0xfa, 0x3b, 0x43, 0x0a,
++        0x24, 0x59, 0x7c, 0xf3, 0x17, 0xa8, 0x19, 0x48,
++        0xb8, 0x27, 0x16, 0x21, 0xfd, 0x36, 0x18, 0x6d,
++        0x92, 0xbd, 0x3e, 0x4d, 0x1d, 0x2a, 0x03, 0x82
++}};
++constexpr Fingerprint rootVersionBytes = {38, {
++        0xff, 0x6b, 0xb6, 0x2d, 0x3f, 0xdf, 0xef, 0x41,
++        0xe6, 0x91, 0xb2, 0x62, 0xe7, 0x1e, 0x00, 0xd1,
++        0xc9, 0xaa, 0x6b, 0x23, 0xdf, 0x66, 0x27, 0x0f,
++        0xc2, 0xfe, 0x80, 0x17, 0x3b, 0x4a, 0xc8, 0x5a
++}};
++constexpr Fingerprint constructorBodyBytes = {52, {
++        0x26, 0xdf, 0xc5, 0xe2, 0x04, 0x86, 0x6b, 0x89,
++        0x11, 0x43, 0xb2, 0x1a, 0x60, 0x6c, 0xe5, 0x76,
++        0xfd, 0x33, 0xb3, 0x0f, 0xac, 0xd6, 0x15, 0xb2,
++        0x86, 0x81, 0xc3, 0x0c, 0xac, 0x05, 0x6f, 0x5f
++}};
++constexpr size_t factoryDecisionOffset = 0x2bc;
++constexpr size_t constructorBodyOffset = 0x18;
++constexpr char expectedBoard[] = "Mac-F60DEB81FF30ACF6";
++
++enum EarlyCheck : uint32_t {
++    OptIn = 1 << 0, Model = 1 << 1, Board = 1 << 2, KernelUuid = 1 << 3,
++    BootCollectionUuid = 1 << 4, DriverUuid = 1 << 5, Symbols = 1 << 6,
++    DriverCode = 1 << 7, Route = 1 << 8
++};
++constexpr uint32_t allEarlyChecks = OptIn | Model | Board | KernelUuid |
++    BootCollectionUuid | DriverUuid | Symbols | DriverCode | Route;
++constexpr Fingerprint factoryPrefix = {17, {
++        0xd1, 0xc4, 0x02, 0xbe, 0xfc, 0x8d, 0xcc, 0x6b,
++        0x9e, 0x89, 0xca, 0x2b, 0x74, 0xc5, 0x7f, 0x6d,
++        0x73, 0x3b, 0x0c, 0x7e, 0x8e, 0x18, 0x99, 0x6a,
++        0x96, 0xae, 0x74, 0x4a, 0xe0, 0x5e, 0xb2, 0x3b
++}};
++constexpr Fingerprint constructorPrefix = {10, {
++        0x96, 0xa5, 0x2e, 0x24, 0x7d, 0x24, 0x40, 0x5b,
++        0x4c, 0x63, 0xf7, 0x47, 0x60, 0x75, 0xc2, 0x89,
++        0xb0, 0x4e, 0x43, 0x35, 0x01, 0xd6, 0x28, 0x47,
++        0x50, 0xf9, 0x1d, 0xd8, 0x47, 0x91, 0x2f, 0x8c
++}};
++
++class IOThunderboltController;
++class IOThunderboltSwitch;
++using Factory = IOThunderboltSwitch *(*)(IOThunderboltController *, uint32_t *, unsigned long long);
++using Constructor = IOThunderboltSwitch *(*)(IOThunderboltController *);
++using RootVersion = uint32_t (*)(IOThunderboltController *);
++Factory originalFactory {};
++Constructor createBarlowSwitch {};
++RootVersion getRootVersion {};
++
++constexpr char statusProperty[] = "KryptoniteBarlowDiagnostics";
++constexpr char routeInstalled[] = "Installed";
++constexpr char expectedBuild[] = "25G342";
++constexpr char buildVerified[] = "ExactMatch";
++constexpr uint32_t pollIntervalMs = 250;
++constexpr uint32_t pollTimeoutMs = 60000;
++constexpr uint32_t nanosecondsPerMs = 1000000;
++constexpr char notCalled[] = "NotCalled";
++constexpr char returnedObject[] = "ReturnedObject";
++constexpr char returnedNull[] = "ReturnedNull";
++
++thread_call_t publishCall {};
++const char *routeStatus = "Initializing";
++uint64_t buildDeadline {};
++uint64_t earlyBuildBytes {};
++bool earlyBuildSampled {};
++bool exactBuildVerified {};
++bool exactBuildSeen {};
++bool lateBuildRejected {};
++uint32_t earlyChecksPassed {};
++constexpr char earlyIdentityAdmission[] = "EarlyBinaryIdentity";
++constexpr char exactOSBuildAdmission[] = "ExactOSBuild";
++uint64_t invocationCount {};
++uint64_t matchCount {};
++uint64_t bypassCount {};
++const char *constructorResult = notCalled;
++uint64_t firstPublishedBuildMatchTicks {};
++
++constexpr size_t matchHistoryCapacity = 32;
++constexpr char buildPropertyAbsent[] = "BuildPropertyAbsent";
++constexpr char buildPropertyWrongType[] = "BuildPropertyWrongType";
++constexpr char buildPropertyEmpty[] = "BuildPropertyEmpty";
++constexpr char buildMismatch[] = "BuildMismatch";
++constexpr char bypassAllowed[] = "BypassAllowed";
++constexpr char constructorPending[] = "Pending";
++
++struct MatchRecord {
++    uint64_t timestampTicks;
++    uint64_t wrapperInvocation;
++    uint64_t route;
++    uint32_t headerIdentity;
++    uint32_t hostVersion;
++    uint32_t remoteVersion;
++    uint32_t buildLength;
++    uint32_t earlyChecks;
++    bool originalReturnedObject;
++    bool publisherVerified;
++    char observedBuild[256];
++    const char *buildStatus;
++    const char *admissionBasis;
++    const char *decision;
++    const char *result;
++    bool ready;
++};
++MatchRecord matchHistory[matchHistoryCapacity] {};
++
++bool setStatusString(OSDictionary *dictionary, const char *key, const char *value) {
++    auto string = OSString::withCString(value);
++    if (!string)
++        return false;
++    const bool inserted = dictionary->setObject(key, string);
++    string->release();
++    return inserted;
++}
++
++bool setStatusNumber(OSDictionary *dictionary, const char *key, uint64_t value) {
++    auto number = OSNumber::withNumber(value, 64);
++    if (!number)
++        return false;
++    const bool inserted = dictionary->setObject(key, number);
++    number->release();
++    return inserted;
++}
++
++bool isExpectedBuild(const OSString *build) {
++    return build && build->getLength() == sizeof(expectedBuild) - 1 &&
++        memcmp(build->getCStringNoCopy(), expectedBuild, sizeof(expectedBuild)) == 0;
++}
++
++OSArray *copyMatchHistory(uint64_t totalMatches) {
++    const auto limit = totalMatches < matchHistoryCapacity ? totalMatches : matchHistoryCapacity;
++    auto history = OSArray::withCapacity(static_cast<unsigned int>(limit ? limit : 1));
++    if (!history)
++        return nullptr;
++
++    for (size_t index = 0; index < limit; ++index) {
++        const auto &record = matchHistory[index];
++        if (!__atomic_load_n(&record.ready, __ATOMIC_ACQUIRE))
++            continue;
++
++        auto entry = OSDictionary::withCapacity(16);
++        const bool inserted = entry &&
++            setStatusNumber(entry, "MatchNumber", index + 1) &&
++            setStatusNumber(entry, "MatchTimeMachTicks", record.timestampTicks) &&
++            setStatusNumber(entry, "WrapperInvocation", record.wrapperInvocation) &&
++            setStatusNumber(entry, "Route", record.route) &&
++            setStatusNumber(entry, "HeaderIdentity", record.headerIdentity) &&
++            setStatusNumber(entry, "HostVersion", record.hostVersion) &&
++            setStatusNumber(entry, "RemoteVersion", record.remoteVersion) &&
++            setStatusNumber(entry, "ObservedBuildLength", record.buildLength) &&
++            setStatusNumber(entry, "EarlyChecksPassedMask", record.earlyChecks) &&
++            setStatusString(entry, "AdmissionBasis", record.admissionBasis) &&
++            entry->setObject("StockFactoryReturnedObject",
++                record.originalReturnedObject ? kOSBooleanTrue : kOSBooleanFalse) &&
++            entry->setObject("PublisherHadVerifiedBuild",
++                record.publisherVerified ? kOSBooleanTrue : kOSBooleanFalse) &&
++            setStatusString(entry, "ObservedOSBuild", record.observedBuild) &&
++            setStatusString(entry, "BuildStatusAtMatch", record.buildStatus) &&
++            setStatusString(entry, "Decision", record.decision) &&
++            setStatusString(entry, "AppleSwitchConstructorResult",
++                __atomic_load_n(&record.result, __ATOMIC_ACQUIRE)) &&
++            history->setObject(entry);
++        if (entry)
++            entry->release();
++        if (!inserted) {
++            history->release();
++            return nullptr;
++        }
++    }
++    return history;
++}
++
++void publishDiagnostics(thread_call_param_t, thread_call_param_t) {
++    auto root = IORegistryEntry::getRegistryRoot();
++    if (!root)
++        return;
++    const auto route = __atomic_load_n(&routeStatus, __ATOMIC_ACQUIRE);
++    OSObject *property = nullptr;
++    const char *build = "";
++    const char *buildStatus = "Inactive";
++    bool verified = false;
++    if (route == routeInstalled) {
++        // XNU publishes this immutable string when kern.osversion is populated.
++        property = root->copyProperty("OS Build Version");
++        auto osBuild = OSDynamicCast(OSString, property);
++        if (osBuild) {
++            build = osBuild->getCStringNoCopy();
++            verified = isExpectedBuild(osBuild);
++        }
++        if (verified) {
++            __atomic_store_n(&exactBuildSeen, true, __ATOMIC_RELEASE);
++            buildStatus = buildVerified;
++            if (!firstPublishedBuildMatchTicks)
++                firstPublishedBuildMatchTicks = mach_absolute_time();
++        } else if (property) {
++            __atomic_store_n(&lateBuildRejected, true, __ATOMIC_RELEASE);
++            buildStatus = !osBuild ? buildPropertyWrongType :
++                !osBuild->getLength() ? buildPropertyEmpty : buildMismatch;
++        } else if (__atomic_load_n(&exactBuildSeen, __ATOMIC_ACQUIRE)) {
++            __atomic_store_n(&lateBuildRejected, true, __ATOMIC_RELEASE);
++            buildStatus = "OSBuildDisappeared";
++        } else if (mach_absolute_time() < buildDeadline) {
++            buildStatus = "WaitingForOSBuild";
++            uint64_t next;
++            clock_interval_to_deadline(pollIntervalMs, nanosecondsPerMs, &next);
++            thread_call_enter_delayed(publishCall, next);
++        } else {
++            __atomic_store_n(&lateBuildRejected, true, __ATOMIC_RELEASE);
++            buildStatus = "OSBuildUnavailable";
++        }
++    }
++    __atomic_store_n(&exactBuildVerified, verified, __ATOMIC_RELEASE);
++
++    auto snapshot = OSDictionary::withCapacity(20);
++    if (!snapshot) {
++        if (property)
++            property->release();
++        return;
++    }
++
++    // Read in reverse event order so a published outcome also shows the attempt
++    // and device match that preceded it. All registry allocations are deferred.
++    const auto result = __atomic_load_n(&constructorResult, __ATOMIC_ACQUIRE);
++    const auto attempts = __atomic_load_n(&bypassCount, __ATOMIC_ACQUIRE);
++    const auto matches = __atomic_load_n(&matchCount, __ATOMIC_ACQUIRE);
++    const auto invocations = __atomic_load_n(&invocationCount, __ATOMIC_ACQUIRE);
++    auto history = copyMatchHistory(matches);
++    const auto checks = __atomic_load_n(&earlyChecksPassed, __ATOMIC_ACQUIRE);
++    const bool revoked = __atomic_load_n(&lateBuildRejected, __ATOMIC_ACQUIRE);
++    if (history && setStatusString(snapshot, "RouteStatus", route) &&
++        snapshot->setObject("RouteInstalled", route == routeInstalled ? kOSBooleanTrue : kOSBooleanFalse) &&
++        setStatusString(snapshot, "BuildGuardStatus", buildStatus) &&
++        setStatusString(snapshot, "ObservedOSBuild", build) &&
++        setStatusNumber(snapshot, "EarlyChecksPassedMask", checks) &&
++        snapshot->setObject("EarlyBinaryGatePassed", checks == allEarlyChecks ? kOSBooleanTrue : kOSBooleanFalse) &&
++        snapshot->setObject("LateBuildRejected", revoked ? kOSBooleanTrue : kOSBooleanFalse) &&
++        snapshot->setObject("BypassReady",
++            route == routeInstalled && checks == allEarlyChecks && !revoked ? kOSBooleanTrue : kOSBooleanFalse) &&
++        snapshot->setObject("EarlyOSVersionSampled",
++            __atomic_load_n(&earlyBuildSampled, __ATOMIC_ACQUIRE) ? kOSBooleanTrue : kOSBooleanFalse) &&
++        setStatusNumber(snapshot, "EarlyOSVersionBytes",
++            __atomic_load_n(&earlyBuildBytes, __ATOMIC_ACQUIRE)) &&
++        setStatusNumber(snapshot, "WrapperInvocationCount", invocations) &&
++        snapshot->setObject("ExpectedDeviceMatched", matches ? kOSBooleanTrue : kOSBooleanFalse) &&
++        setStatusNumber(snapshot, "ExpectedDeviceMatchCount", matches) &&
++        setStatusNumber(snapshot, "MatchRecordsDropped",
++            matches > matchHistoryCapacity ? matches - matchHistoryCapacity : 0) &&
++        setStatusNumber(snapshot, "PublisherFirstExactBuildTimeMachTicks", firstPublishedBuildMatchTicks) &&
++        snapshot->setObject("BarlowMatchHistory", history) &&
++        snapshot->setObject("BypassAttempted", attempts ? kOSBooleanTrue : kOSBooleanFalse) &&
++        setStatusNumber(snapshot, "BypassAttemptCount", attempts) &&
++        setStatusString(snapshot, "AppleSwitchConstructorResult", result))
++        root->setProperty(statusProperty, snapshot);
++    if (history)
++        history->release();
++    snapshot->release();
++    if (property)
++        property->release();
++}
++
++void scheduleDiagnostics() {
++    if (publishCall)
++        thread_call_enter(publishCall);
++}
++
++void setRouteStatus(const char *status) {
++    __atomic_store_n(&routeStatus, status, __ATOMIC_RELEASE);
++    scheduleDiagnostics();
++}
++
++void initDiagnostics() {
++    // A successfully started Lilu plugin remains resident for this boot.
++    publishCall = thread_call_allocate_with_options(publishDiagnostics, nullptr,
++        THREAD_CALL_PRIORITY_KERNEL, THREAD_CALL_OPTIONS_ONCE);
++    if (!publishCall) {
++        SYSLOG("barlow", "could not allocate the IORegistry publisher");
++        return;
++    }
++    setRouteStatus(checkKernelArgument("-krybarlow") ? "WaitingForThunderboltKext" : "FlagAbsent");
++}
++
++
++bool matchesExpectedBoard() {
++    auto platform = IORegistryEntry::fromPath("IODeviceTree:/");
++    if (!platform)
++        return false;
++    auto property = platform->copyProperty("board-id");
++    platform->release();
++    auto data = OSDynamicCast(OSData, property);
++    const bool matches = data && data->getLength() == sizeof(expectedBoard) &&
++        memcmp(data->getBytesNoCopy(), expectedBoard, sizeof(expectedBoard)) == 0;
++    if (property)
++        property->release();
++    return matches;
++}
++
++void passEarlyCheck(EarlyCheck check) {
++    __atomic_fetch_or(&earlyChecksPassed, static_cast<uint32_t>(check), __ATOMIC_RELEASE);
++}
++
++bool matchesDriver(mach_vm_address_t address, size_t size) {
++    if (address == 0 || size < sizeof(mach_header_64))
++        return false;
++    auto header = reinterpret_cast<const mach_header_64 *>(address);
++    if (header->magic != MH_MAGIC_64 || header->cputype != CPU_TYPE_X86_64 ||
++        header->sizeofcmds > size - sizeof(*header))
++        return false;
++    auto cursor = reinterpret_cast<const uint8_t *>(header + 1);
++    size_t remaining = header->sizeofcmds;
++    for (uint32_t index = 0; index < header->ncmds; ++index) {
++        if (remaining < sizeof(load_command))
++            return false;
++        auto command = reinterpret_cast<const load_command *>(cursor);
++        if (command->cmdsize < sizeof(*command) || command->cmdsize > remaining ||
++            command->cmdsize % sizeof(uint64_t) != 0)
++            return false;
++        if (command->cmd == LC_UUID)
++            return command->cmdsize == sizeof(uuid_command) &&
++                memcmp(reinterpret_cast<const uuid_command *>(command)->uuid, driverUuid, sizeof(driverUuid)) == 0;
++        remaining -= command->cmdsize;
++        cursor += command->cmdsize;
++    }
++    return false;
++}
++
++IOThunderboltSwitch *createSwitch(IOThunderboltController *controller, uint32_t *header, unsigned long long route) {
++    const auto invocation = __atomic_add_fetch(&invocationCount, 1, __ATOMIC_RELEASE);
++    scheduleDiagnostics();
++    auto stockSwitch = originalFactory(controller, header, route);
++    if ((route != 0x3 && route != 0x1) || header == nullptr)
++        return stockSwitch;
++
++    // Apple byte-swaps each of the five configuration header words on x86_64.
++    const auto identity = __builtin_bswap32(header[0]);
++    if (identity != 0x57868087)
++        return stockSwitch;
++    const auto matchTime = mach_absolute_time();
++    const auto remoteVersion = __builtin_bswap32(header[4]) >> 24;
++    const auto hostVersion = getRootVersion(controller);
++    const bool publisherVerified = __atomic_load_n(&exactBuildVerified, __ATOMIC_ACQUIRE);
++
++    // Consult the same exact OS build property at the decision point. The
++    // deferred publisher can still be waiting after this property becomes ready.
++    auto root = IORegistryEntry::getRegistryRoot();
++    auto property = root ? root->copyProperty("OS Build Version") : nullptr;
++    auto osBuild = OSDynamicCast(OSString, property);
++    const auto buildLength = osBuild ? osBuild->getLength() : 0;
++    const bool exactMatch = isExpectedBuild(osBuild);
++    const char *buildStatus = exactMatch ? buildVerified :
++        !property ? buildPropertyAbsent :
++        !osBuild ? buildPropertyWrongType :
++        !buildLength ? buildPropertyEmpty : buildMismatch;
++
++    const auto checks = __atomic_load_n(&earlyChecksPassed, __ATOMIC_ACQUIRE);
++    const bool alreadySawBuild = __atomic_load_n(&exactBuildSeen, __ATOMIC_ACQUIRE);
++    if (exactMatch)
++        __atomic_store_n(&exactBuildSeen, true, __ATOMIC_RELEASE);
++    else if (property || alreadySawBuild || matchTime >= buildDeadline)
++        __atomic_store_n(&lateBuildRejected, true, __ATOMIC_RELEASE);
++    const bool buildRevoked = __atomic_load_n(&lateBuildRejected, __ATOMIC_ACQUIRE);
++    const bool earlyAdmission = !property && !alreadySawBuild && matchTime < buildDeadline;
++    const char *admission = exactMatch ? exactOSBuildAdmission :
++        earlyAdmission ? earlyIdentityAdmission : "None";
++
++    const char *decision = stockSwitch ? "StockFactoryReturnedObject" :
++        hostVersion != 0x02 ? "HostVersionMismatch" :
++        remoteVersion != 0x40 ? "RemoteVersionMismatch" :
++        checks != allEarlyChecks ? "EarlyBinaryGateNotReady" :
++        buildRevoked ? (property && !exactMatch ? buildStatus : "LateBuildVerificationRejected") :
++        !exactMatch && !earlyAdmission ? buildStatus : bypassAllowed;
++
++    const auto matchNumber = __atomic_add_fetch(&matchCount, 1, __ATOMIC_RELEASE);
++    MatchRecord *record = nullptr;
++    if (matchNumber <= matchHistoryCapacity) {
++        record = &matchHistory[matchNumber - 1];
++        record->timestampTicks = matchTime;
++        record->wrapperInvocation = invocation;
++        record->route = route;
++        record->headerIdentity = identity;
++        record->hostVersion = hostVersion;
++        record->remoteVersion = remoteVersion;
++        record->buildLength = buildLength;
++        record->earlyChecks = checks;
++        record->admissionBasis = decision == bypassAllowed ? admission : "None";
++        record->originalReturnedObject = stockSwitch != nullptr;
++        record->publisherVerified = publisherVerified;
++        if (osBuild) {
++            const auto length = buildLength < sizeof(record->observedBuild) ?
++                buildLength : sizeof(record->observedBuild) - 1;
++            memcpy(record->observedBuild, osBuild->getCStringNoCopy(), length);
++            record->observedBuild[length] = '\0';
++        }
++        record->buildStatus = buildStatus;
++        record->decision = decision;
++        __atomic_store_n(&record->result, decision == bypassAllowed ? constructorPending : notCalled, __ATOMIC_RELEASE);
++        __atomic_store_n(&record->ready, true, __ATOMIC_RELEASE);
++    }
++    if (property)
++        property->release();
++
++    SYSLOG("barlow", "match %llu route=0x%llx VID=0x%04x DID=0x%04x remote=0x%02x host=0x%02x stock=%s build=%s decision=%s",
++           matchNumber, route, identity & 0xffff, identity >> 16, remoteVersion, hostVersion,
++           stockSwitch ? "created" : "null", buildStatus, decision);
++    if (decision != bypassAllowed) {
++        scheduleDiagnostics();
++        return stockSwitch;
++    }
++
++    SYSLOG("barlow", "calling Apple Barlow Ridge switch factory for route 0x%llx", route);
++    __atomic_add_fetch(&bypassCount, 1, __ATOMIC_RELEASE);
++    scheduleDiagnostics();
++    auto barlowSwitch = createBarlowSwitch(controller);
++    const auto result = barlowSwitch ? returnedObject : returnedNull;
++    __atomic_store_n(&constructorResult, result, __ATOMIC_RELEASE);
++    if (record)
++        __atomic_store_n(&record->result, result, __ATOMIC_RELEASE);
++    scheduleDiagnostics();
++    SYSLOG("barlow", "Apple factory returned %s for route 0x%llx",
++           barlowSwitch ? "an initialized switch object" : "null", route);
++    // withController returns its owned reference to the normal discovery caller.
++    return barlowSwitch;
++}
++
++void routeBarlowFactory(KernelPatcher &patcher, size_t index, mach_vm_address_t address, size_t size) {
++    if (!checkKernelArgument("-krybarlow"))
++        return;
++
++    passEarlyCheck(OptIn);
++    setRouteStatus("CheckingGuards");
++    char model[64] {};
++    if (!PEGetModelName(model, sizeof(model)) || strcmp(model, "MacPro6,1") != 0) {
++        setRouteStatus("ModelMismatch");
++        SYSLOG("barlow", "disabled: unsupported model (%s)", model);
++        return;
++    }
++    passEarlyCheck(Model);
++    if (!matchesExpectedBoard()) {
++        setRouteStatus("BoardIdentityMismatch");
++        return;
++    }
++    passEarlyCheck(Board);
++
++    // XNU declares kernel_uuid as a pointer to the kernel Mach-O UUID, and
++    // kernelcache_uuid as the inline UUID of the boot collection.
++    const auto kernelId = reinterpret_cast<const uint8_t *const *>(
++        patcher.solveSymbol(KernelPatcher::KernelID, "_kernel_uuid"));
++    if (!kernelId || !*kernelId) {
++        setRouteStatus("KernelUUIDUnavailable");
++        return;
++    }
++    if (memcmp(*kernelId, kernelUuid, sizeof(kernelUuid)) != 0) {
++        setRouteStatus("KernelUUIDMismatch");
++        return;
++    }
++    passEarlyCheck(KernelUuid);
++    const auto collectionValid = reinterpret_cast<const boolean_t *>(
++        patcher.solveSymbol(KernelPatcher::KernelID, "_kernelcache_uuid_valid"));
++    const auto collectionId = reinterpret_cast<const uint8_t *>(
++        patcher.solveSymbol(KernelPatcher::KernelID, "_kernelcache_uuid"));
++    if (!collectionValid || !*collectionValid || !collectionId) {
++        setRouteStatus("BootCollectionUUIDUnavailable");
++        return;
++    }
++    if (memcmp(collectionId, bootCollectionUuid, sizeof(bootCollectionUuid)) != 0) {
++        setRouteStatus("BootCollectionUUIDMismatch");
++        return;
++    }
++    passEarlyCheck(BootCollectionUuid);
++
++    // Record the old guard's first seven bytes at the same stage of boot.
++    // The sample is diagnostic only. Never accept a build through this symbol.
++    const auto earlyBuild = reinterpret_cast<const uint8_t *>(patcher.solveSymbol(KernelPatcher::KernelID, "_osversion"));
++    if (earlyBuild) {
++        uint64_t bytes = 0;
++        for (size_t i = 0; i < sizeof(expectedBuild); ++i)
++            bytes = (bytes << 8) | __atomic_load_n(earlyBuild + i, __ATOMIC_RELAXED);
++        __atomic_store_n(&earlyBuildBytes, bytes, __ATOMIC_RELEASE);
++        __atomic_store_n(&earlyBuildSampled, true, __ATOMIC_RELEASE);
++    }
++    patcher.clearError();
++    if (!publishCall) {
++        SYSLOG("barlow", "disabled: build verification worker unavailable");
++        return;
++    }
++    if (!matchesDriver(address, size)) {
++        setRouteStatus("DriverIdentityMismatch");
++        SYSLOG("barlow", "disabled: IOThunderboltFamily UUID or Mach-O header mismatch");
++        return;
++    }
++
++    passEarlyCheck(DriverUuid);
++    const auto factory = patcher.solveSymbol(index, factorySymbol, address, size);
++    const auto constructor = patcher.solveSymbol(index, constructorSymbol, address, size);
++    const auto rootVersion = patcher.solveSymbol(index, rootVersionSymbol, address, size);
++    if (!factory || !constructor || !rootVersion) {
++        setRouteStatus("DriverSymbolMismatch");
++        return;
++    }
++    passEarlyCheck(Symbols);
++    if (factory < address || factory - address >= size ||
++        constructor < address || constructor - address >= size ||
++        rootVersion < address || rootVersion - address >= size ||
++        size - (factory - address) < factoryDecisionOffset + factoryDecisionBytes.length ||
++        size - (constructor - address) < constructorBodyOffset + constructorBodyBytes.length ||
++        size - (rootVersion - address) < rootVersionBytes.length ||
++        !matchesFingerprint(reinterpret_cast<const void *>(factory), factoryPrefix) ||
++        !matchesFingerprint(reinterpret_cast<const void *>(factory + factoryDecisionOffset), factoryDecisionBytes) ||
++        !matchesFingerprint(reinterpret_cast<const void *>(constructor), constructorPrefix) ||
++        !matchesFingerprint(reinterpret_cast<const void *>(constructor + constructorBodyOffset), constructorBodyBytes) ||
++        !matchesFingerprint(reinterpret_cast<const void *>(rootVersion), rootVersionBytes)) {
++        setRouteStatus("DriverCodeMismatch");
++        return;
++    }
++    passEarlyCheck(DriverCode);
++    createBarlowSwitch = reinterpret_cast<Constructor>(constructor);
++    getRootVersion = reinterpret_cast<RootVersion>(rootVersion);
++    KernelPatcher::RouteRequest request {factorySymbol, createSwitch, originalFactory};
++    clock_interval_to_deadline(pollTimeoutMs, nanosecondsPerMs, &buildDeadline);
++    const bool routed = patcher.routeMultiple(index, &request, 1, address, size);
++    if (routed)
++        passEarlyCheck(Route);
++    setRouteStatus(routed ? routeInstalled : "LiluRouteFailed");
++    SYSLOG("barlow", "25G342 Barlow Ridge factory route %s", routed ? "installed" : "failed");
++}
++} // namespace
++
+ void PatchSet::init() {
++    if (checkKernelArgument("-krybarlow"))
++        initDiagnostics();
+     Patches::init();
+     LiluAPI::Error error = lilu.onKextLoad(kextList, kextListSize,
+                                            [](void* user, KernelPatcher& patcher, size_t index, mach_vm_address_t address, size_t size) {
+@@ -16,6 +587,8 @@
+     }, this);
+     
+     if (error != LiluAPI::Error::NoError) {
++        if (checkKernelArgument("-krybarlow"))
++            setRouteStatus("LiluCallbackRegistrationFailed");
+         SYSLOG(moduleName, "Failed to register onKextLoad method: %d", error);
+     }
+ }
+@@ -43,6 +616,10 @@
+         
+         if (!strcmp(kextList[i].id, kextList[3].id)) {
+             Patches::routeThunderboltEnumeration(patcher, &index, &address, &size);
++            if (checkKernelArgument("-krybarlow")) {
++                patcher.clearError();
++                routeBarlowFactory(patcher, index, address, size);
++            }
+         }
+         
+         if (!strcmp(kextList[i].id, kextList[4].id)) {

@@ -16,6 +16,7 @@ Apply in this order:
 | 7 | `kandor-navi-agdc.patch` | ne1rom, with assistance from Claude (Anthropic) | the same AGDC fix for Navi: OCLP's Monterey `AMDRadeonX6000Framebuffer` 4.8.101 on Tahoe, 4 find/replace pairs in memory; kernel 25+ (Tahoe). Off with `-krynoagdc` |
 | 8 | `kandor-navi-selectors.patch` | ne1rom, with assistance from Claude (Anthropic) | extends patch 5 to Navi: the same two user-client redirects for OCLP's old `AMDRadeonX6000.kext` on Tahoe (detected by its `ForceLegacyMode` symbol). Off with `-krynoredirect` |
 | 9 | `kandor-navi-hold.patch` | ne1rom, with assistance from Claude (Anthropic) | on Tahoe without AVX2, holds Apple's own Navi driver off (its controller probes return no match) while OCLP's Navi framebuffer is not installed yet: the Mac starts on its built-in GPUs and OCLP's root patch offers "AMD Navi" (without it WindowServer aborts on every start). Off with `-krynonavihold` |
+| 10 | `kandor-barlow-ridge.patch` | Lance McVickar / Mac Sound Solutions (@macsoundsolutions), with assistance from OpenAI Codex | Opt-in Barlow Ridge switch creation with `-krybarlow`. Tested on MacPro6,1 with PELADN S-3 (JHL9480), cold boots on both lower ports (routes 0x3 and 0x1) on Tahoe 25G342. Requires exact binary identities and five code fingerprints. |
 
 Build (Mac with Xcode, Apple Silicon or Intel):
 
@@ -23,8 +24,7 @@ Build (Mac with Xcode, Apple Silicon or Intel):
 bash src/build-kext.sh
 ```
 
-It clones upstream, applies 1–9, fetches Lilu 1.7.2 (DEBUG, for headers and library) and acidanthera's MacKernelSDK,
+It clones upstream, applies 1–10, fetches Lilu 1.7.2 (DEBUG, for headers and library) and acidanthera's MacKernelSDK,
 builds for x86_64 and writes `src/out/Kryptonite-1.3.0.kext` with a log (the shipped copy is `../Kexts/Kryptonite-1.3.0.kext`). `src/build/` and `src/out/` are local only.
 
-**1.3.0** (`../Kexts/Kryptonite-1.3.0.kext`, kernel 21–25, the build `kandor.sh efi` installs) is built from all
-nine. The earlier 1.2.0 was built from 1–6 (no Navi).
+**1.3.0** (`../Kexts/Kryptonite-1.3.0.kext`, kernel 21–25, the build `kandor.sh efi` installs) was built with patches 1–9. Patch 10 is available in the source build. The earlier 1.2.0 was built from 1–6 (no Navi).
