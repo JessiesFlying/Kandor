@@ -381,7 +381,7 @@
 +    const auto invocation = __atomic_add_fetch(&invocationCount, 1, __ATOMIC_RELEASE);
 +    scheduleDiagnostics();
 +    auto stockSwitch = originalFactory(controller, header, route);
-+    if (route != 0x3 || header == nullptr)
++    if ((route != 0x3 && route != 0x1) || header == nullptr)
 +        return stockSwitch;
 +
 +    // Apple byte-swaps each of the five configuration header words on x86_64.
