@@ -1,0 +1,14 @@
+# Code owners: GitHub requests a review from these people for changes in their area.
+# Later lines take precedence over earlier ones.
+
+# Default: everything
+*                               @venor-net
+
+# Navi on Tahoe (Kryptonite patches 7-9)
+src/kandor-navi-*.patch         @ne1rom
+
+# Metal shim wrapper (Vega and Navi)
+shim/                           @ne1rom @venor-net
+
+# Thunderbolt 5 Barlow Ridge (patch 10)
+src/kandor-barlow-ridge.patch   @macsoundsolutions
