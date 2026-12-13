@@ -32,7 +32,7 @@ and on Monterey 12.7.6 by JessiesFlying.
 - Dortania: OpenCore Legacy Patcher
 - mayankk2308 & mac_editor: Kryptonite; goalque: NVIDIA eGFX support; rgov: Ti82 patches (adapted by mac_editor)
 - ne1rom, with assistance from Claude (Anthropic): Kryptonite for macOS Sequoia and Tahoe – the fork (July 2026) that
-  Kandor's Kryptonite build starts from; Navi on Tahoe (AGDC fix for
+  Kandor's Kryptonite build starts from; Navi on Sequoia and Tahoe (AGDC fix for
   the Navi framebuffer, user-client redirects for AMDRadeonX6000, holding Apple's Navi driver off until OCLP's Navi
   patch, Navi path in the shim wrapper, Navi support in kandor.sh)
 - JessiesFlying, with assistance from Claude (Anthropic): Kryptonite for Ventura & Sonoma (one build for Monterey to Tahoe), the AMDSupport fix for
@@ -55,6 +55,7 @@ He also noted: an AMD eGPU on a Mac with an internal NVIDIA GPU gives a black ex
 ## Scope of Kandor
 - Mac Pro (Late 2013, MacPro6,1)
 - AMD eGPUs only (for now) – tested: Radeon RX Vega 56 and RX 580 in a Razer Core X Chroma, Radeon RX 6900 XT in an
-  Akitio Node Titan; NVIDIA not supported (for now); Navi cards on Monterey and Tahoe only
+  Akitio Node Titan; NVIDIA not supported (for now); Navi cards on Monterey, Sequoia and Tahoe
+  (not yet on Ventura and Sonoma)
 - eGPU on a lower Thunderbolt 2 port (Bus 0), cold boot only; the upper ports hang the firmware at boot
 - macOS Monterey to Tahoe with OCLP 2.5.1 / 3.0.0-rc.5
