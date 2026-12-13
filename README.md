@@ -69,8 +69,8 @@ For more info and help:
 
 A build containing patch 10 can opt in with the `-krybarlow` boot argument. Tested on MacPro6,1 with the powered
 PELADN S-3 (Intel JHL9480), Apple’s Thunderbolt adapter, and macOS Tahoe 26.7.3 build `25G342` only. Validation
-covers cold boot only, on the tested lower port (bus 0, receptacle 5, route `0x3`). Other eGPU enclosures using the
-same controller may work but remain unverified. See the [source build notes](src/README.md).
+covers cold boots with one enclosure on both lower ports of bus 0: receptacle 5 (route `0x3`) and receptacle 6
+(route `0x1`). Other eGPU enclosures using the same controller may work but remain unverified. See the [source build notes](src/README.md).
 
 ## 🚀 Setup
 
