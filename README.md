@@ -67,10 +67,29 @@ For more info and help:
 
 ### Experimental Thunderbolt 5 eGPU support
 
-A build containing patch 10 can opt in with the `-krybarlow` boot argument. Tested on MacPro6,1 with the powered
-PELADN S-3 (Intel JHL9480), Apple’s Thunderbolt adapter, and macOS Tahoe 26.7.3 build `25G342` only. Validation
-covers cold boots with one enclosure on both lower ports of bus 0: receptacle 5 (route `0x3`) and receptacle 6
-(route `0x1`). Other eGPU enclosures using the same controller may work but remain unverified. See the [source build notes](src/README.md).
+The Kryptonite 1.4.0 source build enables the Barlow Ridge fallback with the explicit `-krybarlow` boot
+argument. We tested one powered PELADN S-3 (Intel JHL9480), Apple’s Thunderbolt adapter, and an RX 6800 XT on
+MacPro6,1 running Tahoe 26.7.3 build `25G342`. Cold boots worked on both lower ports of bus 0: receptacle 5
+(route `0x3`) and receptacle 6 (route `0x1`). Other enclosures using the same controller remain unverified.
+See the [source build notes](src/README.md).
+
+**Monitor input selection.** For direct eGPU output, power on the monitor and manually select its eGPU HDMI
+input before a cold boot. If the screen stays blank, check the selected input and disable automatic input switching.
+
+**Updates and recovery.** Use the Mac Pro’s built-in HDMI for macOS updates, OCLP updates, OpenCore configuration,
+and recovery. Select that input before startup. In our tests, eGPU HDMI first showed an image late in macOS startup.
+
+To check the hook after boot, run:
+
+```sh
+ioreg -p IOService -d 1 -l -w 0 | grep '"KryptoniteBarlowDiagnostics"'
+```
+
+`RouteStatus="Installed"` confirms hook installation. With the tested enclosure, `LastDecision="BypassAllowed"`
+and `AppleSwitchConstructorResult="ReturnedObject"` indicate successful switch creation. Check Graphics/Displays
+for the GPU and Metal support. With the flag disabled, the property is absent. Activation requires the validated
+kernel and IOThunderboltFamily binaries. A macOS update can disable the hook until the new binaries are validated
+and the patch is updated.
 
 ## 🚀 Setup
 

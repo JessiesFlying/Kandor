@@ -17,7 +17,7 @@ LILU_VERSION=1.7.2                 # the Lilu that OCLP 3.0.0-rc.5 installs
 LILU_ZIP="https://github.com/acidanthera/Lilu/releases/download/$LILU_VERSION/Lilu-$LILU_VERSION-DEBUG.zip"
 SDK=https://github.com/acidanthera/MacKernelSDK.git
 PATCHES="kandor-sequoia-24G720.patch kandor-tahoe-25G241.patch kandor-sonoma-threshold.patch
-kandor-amdsupport-agdc.patch kandor-x5000-selectors.patch kandor-version-1.3.0.patch
+kandor-amdsupport-agdc.patch kandor-x5000-selectors.patch kandor-version-1.4.0.patch
 kandor-navi-agdc.patch kandor-navi-selectors.patch kandor-navi-hold.patch kandor-barlow-ridge.patch"
 
 B="$HERE/build"; OUT="$HERE/out"; LOG="$OUT/build-$(date +%Y%m%d-%H%M%S).log"

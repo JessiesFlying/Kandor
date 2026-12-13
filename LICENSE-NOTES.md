@@ -6,7 +6,7 @@
   licenses (https://dortania.github.io/OpenCore-Legacy-Patcher/LICENSE.html). Not included.
 - **Kryptonite** (mayankk2308, https://github.com/mayankk2308/kryptonite): GPL-3.0. Full text in `LICENSE`.
   `Kexts/Kryptonite-1.3.0.kext` is distributed under GPL-3.0; its source is the upstream repository plus
-  patches 1–9 in `src/` (see `src/README.md`).
+  the 1.3.0 revisions of patches 1–9 (see `src/README.md`).
 - **kandor.sh**, **shim/kandor_shim.m**, **src/build-kext.sh** and the source patches 3–6 (JessiesFlying, with assistance from
   Claude (Anthropic)): GPL-3.0 (`SPDX-License-Identifier: GPL-3.0-only`).
 - Source patches 1–2 and 7–9 (ne1rom, with assistance from Claude (Anthropic)): changes to Kryptonite, GPL-3.0 like
@@ -22,7 +22,9 @@ OCLP's shim installed on the user's own machine.
 The `backup/` folder is created locally by the script and must never be published.
 
 ## Kryptonite builds
-**1.3.0** (the one build of Kandor, kernel 21–25, Monterey to Tahoe): built by `src/build-kext.sh` from upstream
+**1.4.0** is the source build from patches 1–10. Patch 6 (`src/kandor-version-1.4.0.patch`) sets the source version. The installer still ships 1.3.0.
+
+**1.3.0** (the shipped build of Kandor, kernel 21–25, Monterey to Tahoe): built by `src/build-kext.sh` from upstream
 `mayankk2308/kryptonite` `6e97e36` plus patches 1–9 in `src/`: ne1rom's five (Sequoia support; Tahoe support;
 Navi display fix on Tahoe; Navi user-client redirects on Tahoe; holding Apple's Navi driver off until OCLP's Navi
 patch on Tahoe) and JessiesFlying's four (Sonoma threshold; AMDSupport display fix in memory; X5000 user-client
