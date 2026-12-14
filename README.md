@@ -68,9 +68,9 @@ For more info and help:
   load, updating macOS, and changing over from OCLP 2.x.
 - **Navi on Ventura and Sonoma is not supported yet.** OCLP 3.0 offers its "AMD Navi" root patch there too, but
   Kandor's Navi display fix only acts on Sequoia and Tahoe, and nobody has tested that combination.
-- **What was tested:** RX 6900 XT on Sequoia 15.8.3 (OCLP 3.0.0-rc.5, a test build of Kryptonite) · with Kryptonite
-  1.3.0: RX 6900 XT on Tahoe 26.7.3, RX Vega 56 on Tahoe 26.7.2 and Monterey 12.7.6. With the previous build 1.2.0: Vega on Sonoma and Sequoia (1.3.0
-  only adds changes for Tahoe and Navi, so these results still apply). With earlier builds: Vega on Ventura (1.1.1, before the
+- **What was tested:** with this release (Kryptonite 1.3.1): RX 6900 XT on Sequoia 15.8.3 and Tahoe 26.7.3, both with
+  OCLP 3.0.0-rc.5. With 1.3.0: RX Vega 56 on Tahoe 26.7.2 and Monterey 12.7.6. With 1.2.0: Vega on Sonoma and
+  Sequoia. The later builds only add changes for Tahoe and Navi, so these results still apply. With earlier builds: Vega on Ventura (1.1.1, before the
   in-memory display fix of 1.2.0, so 🟢 there), RX 580 on Monterey and Sequoia, Navi on Monterey.
 
 ## 🚀 Setup
@@ -113,7 +113,8 @@ of the EFI update fails, it puts the EFI back as it was.
 ### 2. Shut down and attach the eGPU
 
 Shut down the Mac, connect the eGPU to one of the **two lower Thunderbolt ports** (the pair next to HDMI), switch the
-box on, then start the Mac.
+box on, then start the Mac. With the eGPU attached the Mac takes longer to start, and with some boxes even the
+startup chime comes late (about a minute with one of them).
 
 > [!WARNING]
 > The upper Thunderbolt ports don't work for the eGPU: with the eGPU there, the Mac doesn't start (no chime).
@@ -125,6 +126,10 @@ box on, then start the Mac.
 ### 3. Install the graphic drivers
 
 Skip this step on Monterey.
+
+> [!IMPORTANT]
+> **Navi card on Sequoia or Tahoe:** use OCLP **3.0.0-rc.5 or newer** here (see [macOS support](#-macos-support)).
+> OCLP 2.x has no "AMD Navi" patch, and without it the Navi card has no graphics acceleration.
 
 In OCLP, click **Post-Install Root Patch** with the eGPU attached. Open OCLP yourself – it doesn't prompt for a new
 card. It lists every patch for this Mac, also those already installed: just click **Start Root Patching**. If OCLP says the system is already patched, click

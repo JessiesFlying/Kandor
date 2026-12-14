@@ -20,7 +20,7 @@
 # =============================================================================
 
 KANDOR_VERSION="1.0.0"
-KRY_VERSION="1.3.0"                # the one Kryptonite build of Kandor: kernel 21–25 (Monterey to Tahoe)
+KRY_VERSION="1.3.1"                # the one Kryptonite build of Kandor: kernel 21–25 (Monterey to Tahoe)
 KRY_MAXKERNEL="25.99.99"; KRY_RANGE="Monterey to Tahoe"
 # OCLP's Metal shims on Tahoe: Vega (AMDRadeonX5000MTLDriver) and Navi (AMDRadeonX6000MTLDriver). The wrapper is
 # installed into every bundle that has one (the eGPU is unplugged then, so the card can't be detected); each copy is

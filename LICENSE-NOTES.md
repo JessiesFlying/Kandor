@@ -5,7 +5,7 @@
 - **OpenCore Legacy Patcher** (Dortania): BSD-4-Clause for its own files, bundled components under their own
   licenses (https://dortania.github.io/OpenCore-Legacy-Patcher/LICENSE.html). Not included.
 - **Kryptonite** (mayankk2308, https://github.com/mayankk2308/kryptonite): GPL-3.0. Full text in `LICENSE`.
-  `Kexts/Kryptonite-1.3.0.kext` is distributed under GPL-3.0; its source is the upstream repository plus
+  `Kexts/Kryptonite-1.3.1.kext` is distributed under GPL-3.0; its source is the upstream repository plus
   patches 1–9 in `src/` (see `src/README.md`).
 - **kandor.sh**, **shim/kandor_shim.m**, **src/build-kext.sh** and the source patches 3–6 (JessiesFlying, with assistance from
   Claude (Anthropic)): GPL-3.0 (`SPDX-License-Identifier: GPL-3.0-only`).
@@ -18,12 +18,16 @@ OCLP's shim installed on the user's own machine.
 The `backup/` folder is created locally by the script and must never be published.
 
 ## Kryptonite builds
-**1.3.0** (the one build of Kandor, kernel 21–25, Monterey to Tahoe): built by `src/build-kext.sh` from upstream
+**1.3.1** (the one build of Kandor, kernel 21–25, Monterey to Tahoe): built by `src/build-kext.sh` from upstream
 `mayankk2308/kryptonite` `6e97e36` plus patches 1–9 in `src/`: ne1rom's five (Sequoia support; Tahoe support;
-Navi display fix on Tahoe; Navi user-client redirects on Tahoe; holding Apple's Navi driver off until OCLP's Navi
+Navi display fix on Sequoia and Tahoe; Navi user-client redirects on Tahoe; holding Apple's Navi driver off until OCLP's Navi
 patch on Tahoe) and JessiesFlying's four (Sonoma threshold; AMDSupport display fix in memory; X5000 user-client
 redirects for Tahoe; version). Binary md5
-`69990739914d3e69294d5253c7238caa` (built 23 Nov 2026); tested with this binary: Radeon RX 6900 XT (Navi) on Tahoe 26.7.3 by ne1rom, including patch 9;
+`a09b0e87873f4137c9e291354687ff15` (built 14 Dec 2026 with Xcode 26.1 by ne1rom); tested with this binary: Radeon RX 6900 XT (Navi)
+on Sequoia 15.8.3 and Tahoe 26.7.3 by ne1rom.
+
+The code differs from 1.3.0 only in the macOS versions that patches 7 and 8 act on. Tested with 1.3.0 (md5
+`69990739914d3e69294d5253c7238caa`, built 23 Nov 2026): Radeon RX 6900 XT (Navi) on Tahoe 26.7.3 by ne1rom, including patch 9;
 Radeon RX Vega 56 on Tahoe 26.7.2 (install order efi → root patch → shim-patch → restart, Geekbench Metal 88,558)
 and on Monterey 12.7.6 by JessiesFlying.
 
