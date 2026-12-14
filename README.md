@@ -19,7 +19,9 @@ For more info and help:
   which card works on which macOS: [macOS support](#-macos-support)
 - A monitor on the Mac Pro's own ports (HDMI, or a Thunderbolt port with a Mini DisplayPort cable). You need it until
   Kandor is set up, and it's the only screen that shows the OpenCore boot menu and the Apple logo: the eGPU monitors
-  only turn on at the login screen.
+  only turn on at the login screen. Best leave it connected: with the eGPU attached and no monitor on the Mac's own
+  ports, the Mac often restarts by itself before macOS starts, sometimes many times in a row (seen on Sequoia and
+  Tahoe).
 - A Thunderbolt 2 cable and the original **Apple Thunderbolt 2 to Thunderbolt 3 (USB-C) Adapter** (not a third-party one)
 - A **Thunderbolt 3 eGPU box**
 - A supported **AMD graphics card** (table below)
@@ -33,37 +35,43 @@ For more info and help:
 
 | | Cards | AMD family |
 |---|---|---|
-| ✅ **Tested** | Radeon RX Vega 56 · Radeon RX 580 · Radeon RX 6900 XT (Tahoe) | Vega · Polaris · Navi (RDNA 2) |
+| ✅ **Tested** | Radeon RX Vega 56 · Radeon RX 580 · Radeon RX 6900 XT (Sequoia, Tahoe) | Vega · Polaris · Navi (RDNA 2) |
 | 🟢 **Should work** (same drivers) | RX Vega 64 · Vega Frontier Edition · Radeon Pro WX 9100 · Radeon VII · RX 460 · RX 470 · RX 480 · RX 560 · RX 570 · RX 590 · Radeon Pro WX 4100 / 5100 / 7100 · R9 280X / 290 / 380 / 390 / Fury / Nano · RX 6800 · RX 6800 XT | Vega · Polaris · older GCN · Navi (RDNA 2) |
 | 🟡 **Might work** | RX 5500 / 5600 / 5700 (XT) · RX 6600 (XT) | Navi (RDNA 1 and 2) |
 | ❌ **Not supported** | RX 540 / 550 (most of them) · RX 580 2048SP · RX 590 GME · RX 6950 XT · RX 6900 XT "XTXH" models · RX 6650 XT · RX 6700 / 6750 XT · RX 6400 / 6500 XT · all RX 7000 and RX 9000 · NVIDIA · Intel Arc | Polaris · Navi (RDNA 2) · RDNA 3 and 4 · other brands |
 
 > [!NOTE]
-> **Navi cards: Monterey and Tahoe only** – see [macOS support](#-macos-support).
+> **Navi cards: Monterey, Sequoia and Tahoe** (not yet on Ventura and Sonoma). On Sequoia and Tahoe they
+> need OCLP 3.0.0-rc.5 or newer – see [macOS support](#-macos-support).
 
 ## 🍎 macOS support
 
 | | Monterey (12) | Ventura (13) | Sonoma (14) | Sequoia (15) | Tahoe (26) |
 |---|---|---|---|---|---|
-| **Vega** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Vega** | ✅ | 🟢 | ✅ | ✅ | ✅ |
 | **Polaris** (RX 400 / 500) | ✅ | 🟢 | 🟢 | ✅ | 🟢 |
 | **older GCN** (R9 …) | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |
-| **Navi** (RX 5000 / 6000) | ✅ | ❌ | ❌ | ❌ | ✅ |
+| **Navi** (RX 5000 / 6000) | ✅ | ❌ | ❌ | ✅ | ✅ |
 
 ✅ tested · 🟢 should work (same drivers), not tested yet · ❌ not supported
 
 - **OpenCore Legacy Patcher (OCLP):** Monterey needs only OpenCore (step 0). Ventura to Sequoia: OCLP's root patch
   (step 3). Tahoe: OCLP **3.0.0-rc.5 or newer** – a pre-release, so download it from
   [OCLP's releases page](https://github.com/dortania/OpenCore-Legacy-Patcher/releases), not "latest" – plus Kandor's
-  graphics fix (step 3a). Monterey to Sequoia were tested with OCLP 2.4.1 and 2.5.1.
+  graphics fix (step 3a). Monterey to Sequoia were tested with OCLP 2.4.1 and 2.5.1. **Navi on Sequoia also
+  needs OCLP 3.0.0-rc.5 or newer**: OCLP 2.x has no "AMD Navi" root patch.
 - **Polaris and older GCN** use the same AMD driver family as the Mac Pro's own FirePro GPUs: on Ventura and later
   OCLP's root patch for them ("AMD Legacy GCN") is already installed, nothing extra is needed.
-- **Navi on Ventura, Sonoma and Sequoia is not supported.** OCLP 3.0 offers its "AMD Navi" root patch there too, but
-  Kandor's Navi fixes only act on Tahoe, and that combination is untested.
-- **What was tested:** with this release (Kryptonite 1.3.0): RX 6900 XT on Tahoe 26.7.3 · RX Vega 56 on Tahoe
-  26.7.2 and Monterey 12.7.6. With the previous build 1.2.0: Vega on Sonoma and Sequoia (1.3.0 only adds changes
-  for Tahoe and Navi, so these results still apply). With earlier builds: Vega on Ventura (1.1.1), RX 580 on
-  Monterey and Sequoia, Navi on Monterey.
+- **Navi on Sequoia:** OCLP's "AMD Navi" root patch (step 3) plus Kandor's Kryptonite (step 1), no step 3a. Before
+  the root patch the Navi card already shows a picture, but without graphics acceleration. Tested: desktop, Metal,
+  OpenCL and system sleep. Not tested: OpenGL, hardware video decoding, more than one eGPU monitor, HDR, long
+  load, updating macOS, and changing over from OCLP 2.x.
+- **Navi on Ventura and Sonoma is not supported yet.** OCLP 3.0 offers its "AMD Navi" root patch there too, but
+  Kandor's Navi display fix only acts on Sequoia and Tahoe, and nobody has tested that combination.
+- **What was tested:** with this release (Kryptonite 1.3.1): RX 6900 XT on Sequoia 15.8.3 and Tahoe 26.7.3, both with
+  OCLP 3.0.0-rc.5. With 1.3.0: RX Vega 56 on Tahoe 26.7.2 and Monterey 12.7.6. With 1.2.0: Vega on Sonoma and
+  Sequoia. The later builds only add changes for Tahoe and Navi, so these results still apply. With earlier builds: Vega on Ventura (1.1.1, before the
+  in-memory display fix of 1.2.0, so 🟢 there), RX 580 on Monterey and Sequoia, Navi on Monterey.
 
 ## 🚀 Setup
 
@@ -105,7 +113,8 @@ of the EFI update fails, it puts the EFI back as it was.
 ### 2. Shut down and attach the eGPU
 
 Shut down the Mac, connect the eGPU to one of the **two lower Thunderbolt ports** (the pair next to HDMI), switch the
-box on, then start the Mac.
+box on, then start the Mac. With the eGPU attached the Mac takes longer to start, and with some boxes even the
+startup chime comes late (about a minute with one of them).
 
 > [!WARNING]
 > The upper Thunderbolt ports don't work for the eGPU: with the eGPU there, the Mac doesn't start (no chime).
@@ -117,6 +126,10 @@ box on, then start the Mac.
 ### 3. Install the graphic drivers
 
 Skip this step on Monterey.
+
+> [!IMPORTANT]
+> **Navi card on Sequoia or Tahoe:** use OCLP **3.0.0-rc.5 or newer** here (see [macOS support](#-macos-support)).
+> OCLP 2.x has no "AMD Navi" patch, and without it the Navi card has no graphics acceleration.
 
 In OCLP, click **Post-Install Root Patch** with the eGPU attached. Open OCLP yourself – it doesn't prompt for a new
 card. It lists every patch for this Mac, also those already installed: just click **Start Root Patching**. If OCLP says the system is already patched, click
@@ -184,7 +197,7 @@ Kandor creates the folders `backup` and `logs` next to `kandor.sh`. They stay on
 ## ❤️ Credits
 
 Kryptonite by mayankk2308 and mac_editor (with patches by goalque and rgov) · Kryptonite for
-Sequoia and Tahoe (the fork Kandor builds on) and Navi support on Tahoe by ne1rom, with assistance from Claude (Anthropic) · Kandor by JessiesFlying, with assistance from Claude (Anthropic) ·
+Sequoia and Tahoe (the fork Kandor builds on) and Navi support on Sequoia and Tahoe by ne1rom, with assistance from Claude (Anthropic) · Kandor by JessiesFlying, with assistance from Claude (Anthropic) ·
 OpenCore and Lilu by acidanthera · OpenCore Legacy Patcher by Dortania.
 
 Who did which part: [AUTHORS](AUTHORS) · licenses: [LICENSE-NOTES.md](LICENSE-NOTES.md) · Kandor is GPL-3.0
