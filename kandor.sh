@@ -20,7 +20,7 @@
 # =============================================================================
 
 KANDOR_VERSION="1.0.0"
-KRY_VERSION="1.3.0"                # the one Kryptonite build of Kandor: kernel 21–25 (Monterey to Tahoe)
+KRY_VERSION="1.3.1"                # the one Kryptonite build of Kandor: kernel 21–25 (Monterey to Tahoe)
 KRY_MAXKERNEL="25.99.99"; KRY_RANGE="Monterey to Tahoe"
 # OCLP's Metal shims on Tahoe: Vega (AMDRadeonX5000MTLDriver) and Navi (AMDRadeonX6000MTLDriver). The wrapper is
 # installed into every bundle that has one (the eGPU is unplugged then, so the card can't be detected); each copy is
@@ -73,7 +73,7 @@ banner() {
   printf "                  plug it in or unplug it while the Mac boots or runs.\n\n"
   printf "  ${D}OpenCore & Lilu by acidanthera · OCLP by Dortania\n"
   printf "  Kryptonite (GPL-3.0) by mayankk2308 & mac_editor\n"
-  printf "  Kryptonite fork for Sequoia/Tahoe (Kandor's base) and Navi support on Tahoe by ne1rom\n"
+  printf "  Kryptonite fork for Sequoia/Tahoe (Kandor's base) and Navi support on Sequoia/Tahoe by ne1rom\n"
   printf "  Kandor, Ventura/Sonoma adaptation and Tahoe Vega support by JessiesFlying${R}\n"
 }
 
@@ -96,7 +96,7 @@ ${B}Credits${R}
   ${B}Kryptonite for macOS Sequoia and Tahoe (the fork Kandor's Kryptonite is built on)${R}
   - ne1rom, with assistance from Claude (Anthropic)
 
-  ${B}Navi on macOS Tahoe${R}
+  ${B}Navi on macOS Sequoia and Tahoe${R}
   - ne1rom, with assistance from Claude (Anthropic), for:
      * the display fix for OCLP's Navi framebuffer, the Navi user-client redirects and holding
        Apple's own Navi driver off until OCLP's Navi patch is installed (Kryptonite)
@@ -225,8 +225,9 @@ do_status() {
   else
     pci=$(grep -m1 '"pcidebug"' <<< "$node" | grep -oE '"[0-9]+:[0-9]+:[0-9]+' | tr -d '"')
     ok "eGPU found: $name  (PCI $pci)"
-    case "$(kernel_major)" in 22|23|24) is_navi "$dev" &&
-        bad "Navi cards work on macOS Monterey and Tahoe only – not on Ventura, Sonoma or Sequoia (Apple's Navi drivers there need a newer CPU)";; esac
+    # Navi: Kryptonite's Navi display fix acts on Sequoia and Tahoe only (Monterey needs none)
+    case "$(kernel_major)" in 22|23) is_navi "$dev" &&
+        bad "Navi cards work on macOS Monterey, Sequoia and Tahoe only – not yet on Ventura and Sonoma";; esac
     # Polaris/Vega: AMD<n>Controller; Navi: AMDRadeonX6000_AmdRadeonController<chip>
     if ioreg -r -n display@0 -d 2 -w0 2>/dev/null | grep -qE "class (AMD[0-9]+Controller|AMDRadeonX[0-9]+_AmdRadeonController)"; then ok "AMD driver attached to the eGPU"
     elif [ "$(kernel_major)" = 25 ] && is_navi "$dev" && [ "$(count_hex 4881fa044000007562 /System/Library/Extensions/AMDRadeonX6000Framebuffer.kext/Contents/MacOS/AMDRadeonX6000Framebuffer)" = 0 ]; then
@@ -259,8 +260,8 @@ do_status() {
   elif [ "$agdc" = 1 ]; then ok "AMDSupport: OCLP's build, display fix active"
   elif [ -n "$kv" ] && [ "$kv" != "$KRY_VERSION" ]; then warn "AMDSupport: OCLP's build; Kryptonite $kv is loaded instead of $KRY_VERSION → menu 3 (efi), then reboot"
   else bad "AMDSupport: display fix not active → menu 3 (efi)"; fi
-  # Navi on Tahoe: Kryptonite's Navi display fix only matches OCLP's (Monterey) AMDRadeonX6000Framebuffer, each pattern once
-  if [ "$(kernel_major)" = 25 ] && is_navi "$dev"; then
+  # Navi from Sequoia on: Kryptonite's Navi display fix only matches OCLP's (Monterey) AMDRadeonX6000Framebuffer, each pattern once
+  if [ "$(kernel_major)" -ge 24 ] && is_navi "$dev"; then
     local fb=/System/Library/Extensions/AMDRadeonX6000Framebuffer.kext/Contents/MacOS/AMDRadeonX6000Framebuffer h nf=0
     for h in 4881fa044000007562 83fb100f86bc000000 4881facc3d00007565 4881facc3d00000f85a5000000; do
       [ "$(count_hex "$h" "$fb")" = 1 ] && nf=$((nf+1))
@@ -268,7 +269,7 @@ do_status() {
     case "$nf" in
       4) ok "AMDRadeonX6000Framebuffer: OCLP's Navi build, Kryptonite's Navi display fix matches";;
       0) if [ "$pend" = 1 ]; then info "AMDRadeonX6000Framebuffer: Apple's own until the restart"
-         else bad "AMDRadeonX6000Framebuffer: not OCLP's Navi build → OCLP → Post-Install Root Patch (\"AMD Navi\") with the eGPU attached"; fi;;
+         else bad "AMDRadeonX6000Framebuffer: not OCLP's Navi build → OCLP 3.0.0-rc.5 or newer → Post-Install Root Patch (\"AMD Navi\") with the eGPU attached"; fi;;
       *) bad "AMDRadeonX6000Framebuffer: unknown build ($nf of 4 patterns) – the Navi display fix will not apply, menu 2 (log)";;
     esac
   fi

@@ -1,4 +1,4 @@
-Kandor - patch 8: user-client selector redirects also for Navi (OCLP's old AMDRadeonX6000.kext on Tahoe)
+Kandor - patch 8: user-client selector redirects also for Navi (OCLP's old AMDRadeonX6000.kext, Tahoe only)
 Apply after patches 1-7. Author: ne1rom, with assistance from Claude (Anthropic)
 SPDX-License-Identifier: GPL-3.0-only
 
@@ -8,6 +8,9 @@ userland in patch 5: 0x102 with 1 scalar (getIOSurfaceInfo, old 0x103) and 0x105
 "inputCount count mismatch 0x1 0x0" per 2 minutes and a solid-colour desktop without the redirect. Extends patch
 5 to the X6000 class with the same detection (ForceLegacyMode symbol present = old kext); same -krynoredirect
 switch. The same remap was validated earlier as ne1rom's egpudma plugin (258->259, 261->262).
+Tahoe (kernel 25) and later only: on Sequoia 15.8.3 / OCLP 3.0.0-rc.5 OCLP's Navi userland uses the old numbering
+(A/B with -krynoredirect: display online, Metal and OpenCL correct, no count mismatch either way), so the
+redirects are not needed there. Patch 5 (Vega) keeps its kernel 22+ gate.
 
 diff --git a/Kryptonite/Kryptonite/kern_hooks.cpp b/Kryptonite/Kryptonite/kern_hooks.cpp
 index 3a3b9b7..934fe45 100644
@@ -53,10 +56,10 @@ index 8164038..c521d57 100644
      patcher.clearError();
  }
  
-+// The same detection for OCLP's old Navi kext (Monterey AMDRadeonX6000.kext installed on Tahoe).
++// The same detection for OCLP's old Navi kext, Tahoe only (OCLP's Navi userland on Sequoia uses the old numbering).
 +// ne1rom, with assistance from Claude (Anthropic), GPL-3.0-only.
 +void Patches::detectOldX6000(KernelPatcher &patcher, size_t index, mach_vm_address_t address, size_t size) {
-+    if (!redirectsEnabled()) {
++    if (!redirectsEnabled() || getKernelVersion() < KernelVersion::Tahoe) {
 +        return;
 +    }
 +    mach_vm_address_t old = patcher.solveSymbol(index, "__ZN39AMDRadeonX6000_AMDAccelSharedUserClient15ForceLegacyModeEv", address, size);
@@ -113,7 +116,7 @@ index 35464de..29340ee 100644
 @@ -35,7 +36,9 @@ static KernelPatcher::KextInfo kextList[] {
      {"com.apple.iokit.IOAcceleratorFamily2", &targetKexts[6], 1, {true}, {}, KernelPatcher::KextInfo::Unloaded},
      {"com.apple.kext.AMDRadeonX5000", &targetKexts[7], 1, {true}, {}, KernelPatcher::KextInfo::Unloaded},
-     // OCLP's Monterey Navi framebuffer on Tahoe (non-AVX2 Macs): one path only
+     // OCLP's Monterey Navi framebuffer, Sequoia and later (non-AVX2 Macs): one path only
 -    {"com.apple.kext.AMDRadeonX6000Framebuffer", &targetKexts[8], 1, {true}, {}, KernelPatcher::KextInfo::Unloaded}
 +    {"com.apple.kext.AMDRadeonX6000Framebuffer", &targetKexts[8], 1, {true}, {}, KernelPatcher::KextInfo::Unloaded},
 +    // user-client selector redirects for OCLP's old Navi kext (Tahoe): the kext they serve
