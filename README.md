@@ -68,7 +68,7 @@ For more info and help:
   load, updating macOS, and changing over from OCLP 2.x.
 - **Navi on Ventura and Sonoma is not supported yet.** OCLP 3.0 offers its "AMD Navi" root patch there too, but
   Kandor's Navi display fix only acts on Sequoia and Tahoe, and nobody has tested that combination.
-- **What was tested:** with this release (Kryptonite 1.3.1): RX 6900 XT on Sequoia 15.8.3 and Tahoe, both with
+- **What was tested:** with this release (Kryptonite 1.3.1): RX 6900 XT on Sequoia 15.8.3 and Tahoe 26.7.3, both with
   OCLP 3.0.0-rc.5. With 1.3.0: RX Vega 56 on Tahoe 26.7.2 and Monterey 12.7.6. With 1.2.0: Vega on Sonoma and
   Sequoia. The later builds only add changes for Tahoe and Navi, so these results still apply. With earlier builds: Vega on Ventura (1.1.1, before the
   in-memory display fix of 1.2.0, so 🟢 there), RX 580 on Monterey and Sequoia, Navi on Monterey.

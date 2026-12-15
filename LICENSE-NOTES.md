@@ -46,7 +46,6 @@ and on Monterey 12.7.6 by JessiesFlying.
   patch, Navi path in the shim wrapper, Navi support in kandor.sh)
 - JessiesFlying, with assistance from Claude (Anthropic): Kryptonite for Ventura & Sonoma (one build for Monterey to Tahoe), the AMDSupport fix for
   eGPU display output, the Tahoe user-client redirects and Vega Metal shim wrapper, Kandor
-
 - Lance McVickar / Mac Sound Solutions (@macsoundsolutions), with assistance from OpenAI Codex: opt-in Thunderbolt 5
   Barlow Ridge support on MacPro6,1 (source patch 10).
 
