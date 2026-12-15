@@ -6,11 +6,14 @@
   licenses (https://dortania.github.io/OpenCore-Legacy-Patcher/LICENSE.html). Not included.
 - **Kryptonite** (mayankk2308, https://github.com/mayankk2308/kryptonite): GPL-3.0. Full text in `LICENSE`.
   `Kexts/Kryptonite-1.3.1.kext` is distributed under GPL-3.0; its source is the upstream repository plus
-  patches 1–9 in `src/` (see `src/README.md`).
+  the 1.3.1 revisions of patches 1–9 (see `src/README.md`).
 - **kandor.sh**, **shim/kandor_shim.m**, **src/build-kext.sh** and the source patches 3–6 (JessiesFlying, with assistance from
   Claude (Anthropic)): GPL-3.0 (`SPDX-License-Identifier: GPL-3.0-only`).
 - Source patches 1–2 and 7–9 (ne1rom, with assistance from Claude (Anthropic)): changes to Kryptonite, GPL-3.0 like
   Kryptonite (`SPDX-License-Identifier: GPL-3.0-only`).
+- Source patch 10 (Lance McVickar / Mac Sound Solutions, with assistance from OpenAI Codex):
+  GPL-3.0 like Kryptonite (`SPDX-License-Identifier: GPL-3.0-only`). It checks SHA-256 fingerprints and calls
+  the Thunderbolt driver installed on the user’s Mac. It ships no Apple driver code.
 
 **No Apple or OCLP binaries are part of Kandor.** The AMD driver fix is a patch inside Kryptonite that changes
 OCLP's AMDSupport (and, for Navi, OCLP's AMDRadeonX6000Framebuffer) in memory only; the shim wrapper re-exports
@@ -18,8 +21,10 @@ OCLP's shim installed on the user's own machine.
 The `backup/` folder is created locally by the script and must never be published.
 
 ## Kryptonite builds
-**1.3.1** (the one build of Kandor, kernel 21–25, Monterey to Tahoe): built by `src/build-kext.sh` from upstream
-`mayankk2308/kryptonite` `6e97e36` plus patches 1–9 in `src/`: ne1rom's five (Sequoia support; Tahoe support;
+**1.4.0** is the source build from patches 1–10. Patch 6 (`src/kandor-version-1.4.0.patch`) sets the source version. The installer still ships 1.3.1.
+
+**1.3.1** (the shipped build of Kandor, kernel 21–25, Monterey to Tahoe): built by `src/build-kext.sh` from upstream
+`mayankk2308/kryptonite` `6e97e36` plus the 1.3.1 revisions of patches 1–9: ne1rom's five (Sequoia support; Tahoe support;
 Navi display fix on Sequoia and Tahoe; Navi user-client redirects on Tahoe; holding Apple's Navi driver off until OCLP's Navi
 patch on Tahoe) and JessiesFlying's four (Sonoma threshold; AMDSupport display fix in memory; X5000 user-client
 redirects for Tahoe; version). Binary md5
@@ -41,6 +46,8 @@ and on Monterey 12.7.6 by JessiesFlying.
   patch, Navi path in the shim wrapper, Navi support in kandor.sh)
 - JessiesFlying, with assistance from Claude (Anthropic): Kryptonite for Ventura & Sonoma (one build for Monterey to Tahoe), the AMDSupport fix for
   eGPU display output, the Tahoe user-client redirects and Vega Metal shim wrapper, Kandor
+- Lance McVickar / Mac Sound Solutions (@macsoundsolutions), with assistance from OpenAI Codex: opt-in Thunderbolt 5
+  Barlow Ridge support on MacPro6,1 (source patch 10).
 
 ## Permission from mayankk2308
 In an issue he opened at dortania/OpenCore-Legacy-Patcher (follow-up to #396, never resolved),

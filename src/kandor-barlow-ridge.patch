@@ -1,0 +1,312 @@
+--- a/Kryptonite/Kryptonite/kern_patchset.cpp
++++ b/Kryptonite/Kryptonite/kern_patchset.cpp
+@@ -2,12 +2,289 @@
+ 
+ #include <Headers/kern_api.hpp>
+ #include <Headers/kern_iokit.hpp>
++#include <IOKit/IOPlatformExpert.h>
++#include <IOKit/IORegistryEntry.h>
++#include <kern/thread_call.h>
++#include <libkern/crypto/sha2.h>
++#include <libkern/c++/OSDictionary.h>
++#include <libkern/c++/OSData.h>
++#include <libkern/c++/OSString.h>
++#include <mach-o/loader.h>
+ 
+ #include "kern_patchset.hpp"
+ #include "kern_targetkexts.hpp"
+ #include "kern_patches.hpp"
+ 
++// Barlow Ridge changes: Lance McVickar / Mac Sound Solutions, 2026-12-09.
++// Developed with assistance from OpenAI Codex. SPDX-License-Identifier: GPL-3.0-only
++namespace {
++struct Fingerprint {
++    size_t length;
++    uint8_t digest[32];
++};
++
++bool matchesFingerprint(const void *address, const Fingerprint &expected) {
++    SHA256_CTX context {};
++    uint8_t digest[32];
++    SHA256_Init(&context);
++    SHA256_Update(&context, address, expected.length);
++    SHA256_Final(digest, &context);
++    return memcmp(digest, expected.digest, sizeof(digest)) == 0;
++}
++
++constexpr char factorySymbol[] = "__ZN23IOThunderboltController27createSwitchForDeviceHeaderEPjy";
++constexpr char constructorSymbol[] = "__ZN31IOThunderboltSwitchIntelJHL958014withControllerEP23IOThunderboltController";
++constexpr char rootVersionSymbol[] = "__ZN23IOThunderboltController18getRootSpecVersionEv";
++constexpr uint8_t driverUuid[] = {0x08, 0x7d, 0x7c, 0x68, 0xe5, 0xc0, 0x36, 0xbe,
++                                  0xac, 0xda, 0x16, 0x49, 0x15, 0xc6, 0x04, 0xa4};
++constexpr uint8_t kernelUuid[] = {
++    0x28, 0x26, 0x7f, 0xd5, 0x3e, 0x1e, 0x36, 0x86, 0x8a, 0x1c, 0xe7, 0x3e,
++    0x24, 0x66, 0xfc, 0xfb
++};
++constexpr Fingerprint factoryDecisionBytes = {48, {
++        0x05, 0x0a, 0xfe, 0xf0, 0xfa, 0x3b, 0x43, 0x0a,
++        0x24, 0x59, 0x7c, 0xf3, 0x17, 0xa8, 0x19, 0x48,
++        0xb8, 0x27, 0x16, 0x21, 0xfd, 0x36, 0x18, 0x6d,
++        0x92, 0xbd, 0x3e, 0x4d, 0x1d, 0x2a, 0x03, 0x82
++}};
++constexpr Fingerprint rootVersionBytes = {38, {
++        0xff, 0x6b, 0xb6, 0x2d, 0x3f, 0xdf, 0xef, 0x41,
++        0xe6, 0x91, 0xb2, 0x62, 0xe7, 0x1e, 0x00, 0xd1,
++        0xc9, 0xaa, 0x6b, 0x23, 0xdf, 0x66, 0x27, 0x0f,
++        0xc2, 0xfe, 0x80, 0x17, 0x3b, 0x4a, 0xc8, 0x5a
++}};
++constexpr Fingerprint constructorBodyBytes = {52, {
++        0x26, 0xdf, 0xc5, 0xe2, 0x04, 0x86, 0x6b, 0x89,
++        0x11, 0x43, 0xb2, 0x1a, 0x60, 0x6c, 0xe5, 0x76,
++        0xfd, 0x33, 0xb3, 0x0f, 0xac, 0xd6, 0x15, 0xb2,
++        0x86, 0x81, 0xc3, 0x0c, 0xac, 0x05, 0x6f, 0x5f
++}};
++constexpr size_t factoryDecisionOffset = 0x2bc;
++constexpr size_t constructorBodyOffset = 0x18;
++constexpr char expectedBoard[] = "Mac-F60DEB81FF30ACF6";
++
++constexpr Fingerprint factoryPrefix = {17, {
++        0xd1, 0xc4, 0x02, 0xbe, 0xfc, 0x8d, 0xcc, 0x6b,
++        0x9e, 0x89, 0xca, 0x2b, 0x74, 0xc5, 0x7f, 0x6d,
++        0x73, 0x3b, 0x0c, 0x7e, 0x8e, 0x18, 0x99, 0x6a,
++        0x96, 0xae, 0x74, 0x4a, 0xe0, 0x5e, 0xb2, 0x3b
++}};
++constexpr Fingerprint constructorPrefix = {10, {
++        0x96, 0xa5, 0x2e, 0x24, 0x7d, 0x24, 0x40, 0x5b,
++        0x4c, 0x63, 0xf7, 0x47, 0x60, 0x75, 0xc2, 0x89,
++        0xb0, 0x4e, 0x43, 0x35, 0x01, 0xd6, 0x28, 0x47,
++        0x50, 0xf9, 0x1d, 0xd8, 0x47, 0x91, 0x2f, 0x8c
++}};
++
++class IOThunderboltController;
++class IOThunderboltSwitch;
++using Factory = IOThunderboltSwitch *(*)(IOThunderboltController *, uint32_t *, unsigned long long);
++using Constructor = IOThunderboltSwitch *(*)(IOThunderboltController *);
++using RootVersion = uint32_t (*)(IOThunderboltController *);
++Factory originalFactory {};
++Constructor createBarlowSwitch {};
++RootVersion getRootVersion {};
++
++constexpr char statusProperty[] = "KryptoniteBarlowDiagnostics";
++constexpr char routeInstalled[] = "Installed";
++struct MatchOutcome {
++    const char *decision;
++    const char *constructorResult;
++};
++constexpr MatchOutcome noMatch {"NoMatchYet", "NotCalled"};
++constexpr MatchOutcome nativeSwitch {"StockFactoryReturnedObject", "NotCalled"};
++constexpr MatchOutcome notReady {"RouteNotReady", "NotCalled"};
++constexpr MatchOutcome hostMismatch {"HostVersionMismatch", "NotCalled"};
++constexpr MatchOutcome remoteMismatch {"RemoteVersionMismatch", "NotCalled"};
++constexpr MatchOutcome created {"BypassAllowed", "ReturnedObject"};
++constexpr MatchOutcome failed {"BypassAllowed", "ReturnedNull"};
++const MatchOutcome *lastOutcome = &noMatch;
++thread_call_t publishCall {};
++const char *routeStatus = "Initializing";
++
++bool setStatusString(OSDictionary *dictionary, const char *key, const char *value) {
++    auto string = OSString::withCString(value);
++    if (!string)
++        return false;
++    const bool inserted = dictionary->setObject(key, string);
++    string->release();
++    return inserted;
++}
++
++void publishDiagnostics(thread_call_param_t, thread_call_param_t) {
++    auto root = IORegistryEntry::getRegistryRoot();
++    if (!root)
++        return;
++    auto snapshot = OSDictionary::withCapacity(3);
++    if (!snapshot)
++        return;
++    const auto status = __atomic_load_n(&routeStatus, __ATOMIC_ACQUIRE);
++    const auto outcome = __atomic_load_n(&lastOutcome, __ATOMIC_ACQUIRE);
++    if (setStatusString(snapshot, "RouteStatus", status) &&
++        setStatusString(snapshot, "LastDecision", outcome->decision) &&
++        setStatusString(snapshot, "AppleSwitchConstructorResult", outcome->constructorResult))
++        root->setProperty(statusProperty, snapshot);
++    snapshot->release();
++}
++
++void scheduleDiagnostics() {
++    if (publishCall)
++        thread_call_enter(publishCall);
++}
++
++void setRouteStatus(const char *status) {
++    __atomic_store_n(&routeStatus, status, __ATOMIC_RELEASE);
++    scheduleDiagnostics();
++}
++
++void initDiagnostics() {
++    // A successfully started Lilu plugin remains resident for this boot.
++    publishCall = thread_call_allocate_with_options(publishDiagnostics, nullptr,
++        THREAD_CALL_PRIORITY_KERNEL, THREAD_CALL_OPTIONS_ONCE);
++    if (!publishCall) {
++        SYSLOG("barlow", "could not allocate the IORegistry publisher");
++        return;
++    }
++    setRouteStatus("WaitingForThunderboltKext");
++}
++
++
++bool matchesExpectedBoard() {
++    auto platform = IORegistryEntry::fromPath("IODeviceTree:/");
++    if (!platform)
++        return false;
++    auto property = platform->copyProperty("board-id");
++    platform->release();
++    auto data = OSDynamicCast(OSData, property);
++    const bool matches = data && data->getLength() == sizeof(expectedBoard) &&
++        memcmp(data->getBytesNoCopy(), expectedBoard, sizeof(expectedBoard)) == 0;
++    if (property)
++        property->release();
++    return matches;
++}
++
++bool matchesDriver(mach_vm_address_t address, size_t size) {
++    if (address == 0 || size < sizeof(mach_header_64))
++        return false;
++    auto header = reinterpret_cast<const mach_header_64 *>(address);
++    if (header->magic != MH_MAGIC_64 || header->cputype != CPU_TYPE_X86_64 ||
++        header->sizeofcmds > size - sizeof(*header))
++        return false;
++    auto cursor = reinterpret_cast<const uint8_t *>(header + 1);
++    size_t remaining = header->sizeofcmds;
++    for (uint32_t index = 0; index < header->ncmds; ++index) {
++        if (remaining < sizeof(load_command))
++            return false;
++        auto command = reinterpret_cast<const load_command *>(cursor);
++        if (command->cmdsize < sizeof(*command) || command->cmdsize > remaining ||
++            command->cmdsize % sizeof(uint64_t) != 0)
++            return false;
++        if (command->cmd == LC_UUID)
++            return command->cmdsize == sizeof(uuid_command) &&
++                memcmp(reinterpret_cast<const uuid_command *>(command)->uuid, driverUuid, sizeof(driverUuid)) == 0;
++        remaining -= command->cmdsize;
++        cursor += command->cmdsize;
++    }
++    return false;
++}
++
++IOThunderboltSwitch *createSwitch(IOThunderboltController *controller, uint32_t *header, unsigned long long route) {
++    auto stockSwitch = originalFactory(controller, header, route);
++    if ((route != 0x3 && route != 0x1) || !header)
++        return stockSwitch;
++    if (__builtin_bswap32(header[0]) != 0x57868087)
++        return stockSwitch;
++
++    const MatchOutcome *outcome;
++    if (stockSwitch)
++        outcome = &nativeSwitch;
++    else if (__atomic_load_n(&routeStatus, __ATOMIC_ACQUIRE) != routeInstalled)
++        outcome = &notReady;
++    else if (getRootVersion(controller) != 0x02)
++        outcome = &hostMismatch;
++    else if ((__builtin_bswap32(header[4]) >> 24) != 0x40)
++        outcome = &remoteMismatch;
++    else {
++        // Transfer the reference from Apple's constructor to the discovery caller.
++        stockSwitch = createBarlowSwitch(controller);
++        outcome = stockSwitch ? &created : &failed;
++    }
++    // Publish one coherent outcome per completed match, even across controllers.
++    __atomic_store_n(&lastOutcome, outcome, __ATOMIC_RELEASE);
++    scheduleDiagnostics();
++    return stockSwitch;
++}
++
++void routeBarlowFactory(KernelPatcher &patcher, size_t index, mach_vm_address_t address, size_t size) {
++    if (!checkKernelArgument("-krybarlow"))
++        return;
++
++    setRouteStatus("CheckingGuards");
++    char model[64] {};
++    if (!PEGetModelName(model, sizeof(model)) || strcmp(model, "MacPro6,1") != 0) {
++        setRouteStatus("ModelMismatch");
++        SYSLOG("barlow", "disabled: unsupported model (%s)", model);
++        return;
++    }
++    if (!matchesExpectedBoard()) {
++        setRouteStatus("BoardIdentityMismatch");
++        return;
++    }
++
++    // XNU exports a pointer to the kernel Mach-O UUID.
++    const auto kernelId = reinterpret_cast<const uint8_t *const *>(
++        patcher.solveSymbol(KernelPatcher::KernelID, "_kernel_uuid"));
++    if (!kernelId || !*kernelId) {
++        setRouteStatus("KernelUUIDUnavailable");
++        return;
++    }
++    if (memcmp(*kernelId, kernelUuid, sizeof(kernelUuid)) != 0) {
++        setRouteStatus("KernelUUIDMismatch");
++        return;
++    }
++    if (!publishCall) {
++        SYSLOG("barlow", "disabled: diagnostics publisher unavailable");
++        return;
++    }
++    if (!matchesDriver(address, size)) {
++        setRouteStatus("DriverIdentityMismatch");
++        SYSLOG("barlow", "disabled: IOThunderboltFamily UUID or Mach-O header mismatch");
++        return;
++    }
++
++    const auto factory = patcher.solveSymbol(index, factorySymbol, address, size);
++    const auto constructor = patcher.solveSymbol(index, constructorSymbol, address, size);
++    const auto rootVersion = patcher.solveSymbol(index, rootVersionSymbol, address, size);
++    if (!factory || !constructor || !rootVersion) {
++        setRouteStatus("DriverSymbolMismatch");
++        return;
++    }
++    if (factory < address || factory - address >= size ||
++        constructor < address || constructor - address >= size ||
++        rootVersion < address || rootVersion - address >= size ||
++        size - (factory - address) < factoryDecisionOffset + factoryDecisionBytes.length ||
++        size - (constructor - address) < constructorBodyOffset + constructorBodyBytes.length ||
++        size - (rootVersion - address) < rootVersionBytes.length ||
++        !matchesFingerprint(reinterpret_cast<const void *>(factory), factoryPrefix) ||
++        !matchesFingerprint(reinterpret_cast<const void *>(factory + factoryDecisionOffset), factoryDecisionBytes) ||
++        !matchesFingerprint(reinterpret_cast<const void *>(constructor), constructorPrefix) ||
++        !matchesFingerprint(reinterpret_cast<const void *>(constructor + constructorBodyOffset), constructorBodyBytes) ||
++        !matchesFingerprint(reinterpret_cast<const void *>(rootVersion), rootVersionBytes)) {
++        setRouteStatus("DriverCodeMismatch");
++        return;
++    }
++    createBarlowSwitch = reinterpret_cast<Constructor>(constructor);
++    getRootVersion = reinterpret_cast<RootVersion>(rootVersion);
++    KernelPatcher::RouteRequest request {factorySymbol, createSwitch, originalFactory};
++    const bool routed = patcher.routeMultiple(index, &request, 1, address, size);
++    setRouteStatus(routed ? routeInstalled : "LiluRouteFailed");
++    SYSLOG("barlow", "25G342 Barlow Ridge factory route %s", routed ? "installed" : "failed");
++}
++} // namespace
++
+ void PatchSet::init() {
++    if (checkKernelArgument("-krybarlow"))
++        initDiagnostics();
+     Patches::init();
+     LiluAPI::Error error = lilu.onKextLoad(kextList, kextListSize,
+                                            [](void* user, KernelPatcher& patcher, size_t index, mach_vm_address_t address, size_t size) {
+@@ -16,6 +293,8 @@
+     }, this);
+     
+     if (error != LiluAPI::Error::NoError) {
++        if (checkKernelArgument("-krybarlow"))
++            setRouteStatus("LiluCallbackRegistrationFailed");
+         SYSLOG(moduleName, "Failed to register onKextLoad method: %d", error);
+     }
+ }
+@@ -43,6 +322,10 @@
+         
+         if (!strcmp(kextList[i].id, kextList[3].id)) {
+             Patches::routeThunderboltEnumeration(patcher, &index, &address, &size);
++            if (checkKernelArgument("-krybarlow")) {
++                patcher.clearError();
++                routeBarlowFactory(patcher, index, address, size);
++            }
+         }
+         
+         if (!strcmp(kextList[i].id, kextList[4].id)) {
