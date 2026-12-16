@@ -13,6 +13,11 @@ For more info and help:
 - 💬 [Join the JessiesFlying Discord server](https://discord.gg/rAhpJNqaKS)
 - ▶️ [Subscribe to JessiesFlying on YouTube](https://youtube.com/JessiesFlying)
 
+> [!IMPORTANT]
+> **Issues: only for real problems.** Please open an issue only when something actually doesn't work with Kandor.
+> We don't own every eGPU box, graphics card and macOS combination, so we can't promise that we can reproduce or
+> fix every problem. Requests to test specific hardware are not accepted.
+
 ## 🧰 What you need
 
 - A **Mac Pro (Late 2013)** running macOS Monterey (12), Ventura (13), Sonoma (14), Sequoia (15) or Tahoe (26) –
